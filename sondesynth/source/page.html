@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sonde synth</title>
+<meta name="claude:search" content="A playable synthesizer built from weather balloon radios. Fly six simulated radiosondes at a time out of twenty-three, from the Vaisala RS41, RS80 and RS92 to the Meteomodem M10 and Meisei iMS-100, shape their flight and weather, and watch real decoders read the sound live. Play the signals from a piano keyboard, loop telemetry as notes, and edit the radio chip registers. Blue sky with balloons over a scrolling spectrogram, with flight charts. Also: radiosonde simulator, telemetry decoder, data modem noise instrument.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#2458d6,#173a94);--low:light-dark(#5f93f0,#2c5ac0);--panel:light-dark(#ffffff,#0f1c42);--ink:light-dark(#0c1a45,#eaf0ff);--soft:light-dark(#4a5a8c,#a9b8e6);--line:light-dark(#c9d5f3,#2d4182);--red:#ff4b2b;--redtx:light-dark(#c42a0d,#ff8a72);--field:light-dark(#edf2ff,#1a2b60);--fly:light-dark(#2458d6,#5b86f0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sky);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.bal b{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:22px;margin-bottom:12px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:6px;padding:0 16px;background:var(--field);font-weight:600;cursor:pointer}
+input[type=range]{touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button[aria-pressed=true]{background:var(--red);color:#1b0600}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(3vw,16px)}
+header{background:linear-gradient(var(--sky),var(--low));color:#fff}
+.top{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding-block:18px 0}
+.top h1{flex:1 1 200px}.top button{background:#fff;color:#0c1a45}.top button.hot{background:var(--red);color:#1b0600}
+.top label{display:flex;gap:8px;align-items:center}.top input{width:120px}
+.air{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:252px;padding-bottom:12px}
+.bal{background:none;color:#fff;border-radius:8px;padding:0 2px 10px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;line-height:1.15}
+.bal svg{width:min(100%,112px);height:150px;overflow:visible;margin-bottom:8px;transition:transform 1.6s cubic-bezier(.3,.7,.3,1)}
+.bal[aria-pressed=true]{background:none;color:#fff}.bal[aria-pressed=true] svg{transform:translateY(-30px)}
+.bal .wave{opacity:0}.bal[aria-pressed=true] .wave{opacity:1}
+.bal b{font-size:17px}.bal span{font-size:14px;font-weight:500}
+.bal svg{transition:transform 1.6s cubic-bezier(.3,.7,.3,1),filter .2s}
+.air.choose .bal svg{filter:grayscale(1) brightness(.68)}.air.choose .bal:hover svg,.air.choose .bal:focus-visible svg{filter:none}.air.choose .bal:hover{background:#ffffff24}
+.hang{padding-bottom:10px}.hang::before{content:"";display:block;height:1.6px;background:#0c1a45b8}.pull{width:92px;height:46px;min-height:0;margin:auto;padding:0 0 8px;border-radius:0 0 46px 46px;background:#0c1a45b8;color:#fff;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.pull:active{cursor:grabbing}.pull svg{width:30px;height:18px;transition:transform .32s}.pull:hover svg{transform:translateY(3px)}.pull[aria-expanded=true] svg{transform:rotate(180deg)}
+.drawer{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.3,.7,.3,1)}.drawer.open{grid-template-rows:1fr}.drawer.drag{transition:none}.drawer>div{overflow:hidden}
+.in{background:#0c1a45b8;border-radius:10px 10px 0 0;padding:12px 14px 0;margin-top:12px}.in .row{justify-content:space-between;flex-wrap:nowrap;min-height:44px}.in p{margin:0;font-weight:600;font-size:17px}.in .row button{background:#ffffff24;color:#fff}
+.tray{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin-top:6px}.tray .bal{height:auto;padding:8px 2px;justify-content:flex-start}.tray .bal:hover{background:#ffffff1f}.tray .bal[aria-pressed=true]{background:#fff;color:#0c1a45}.tray .bal[aria-pressed=true] svg{transform:none;filter:drop-shadow(0 0 1.5px #2458d6)}.tray .bal .wave{display:none}.tray .bal svg{width:62px;height:92px;margin-bottom:6px}.tray .bal b{font-size:16px}
+.clock{line-height:1.2;text-align:right}.clock b{font:700 24px/1 "Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}.clock span{display:block;font-size:14px;font-weight:500}
+#fall{display:block;width:100%;height:clamp(150px,24vh,230px);background:#0b2a86}
+.scope{position:relative;background:#0b2a86;color:#fff}.scope i{position:absolute;right:8px;font:500 13px Barlow,sans-serif;text-shadow:0 0 4px #0b2a86,0 0 4px #0b2a86}
+main{background:var(--panel)}
+.play{padding-block:16px 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tabs{margin-bottom:12px}.tabs p{margin:0;color:var(--soft);flex:1 1 180px}
+#keys{position:relative;height:168px;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:0 0 8px 8px;overflow:hidden;background:#0c1a45}
+#keys div{position:absolute;top:0;border-radius:0 0 6px 6px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:14px;font-weight:600}
+.w{height:100%;background:linear-gradient(#e6ecfb,#fff 20%);color:#4a5a8c;border:1px solid #0c1a45;border-top:0}.b{height:60%;background:#0c1a45;color:#b9c8f5;z-index:1;border:1px solid #0c1a45}
+#keys .on{background:var(--red);color:#1b0600}
+.pre{padding-block:16px;border-bottom:1px solid var(--line)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:28px 36px;padding-block:24px 40px}
+.c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin-bottom:10px}
+.c output{color:var(--soft);font-variant-numeric:tabular-nums}.c input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--red);margin:0}
+.c select{grid-column:1/-1;min-height:44px;width:100%;border:0;border-radius:6px;padding:0 10px;background:var(--field)}
+.k{display:flex;gap:10px;align-items:center;min-height:44px}.k input{width:22px;height:22px;accent-color:var(--red)}
+.hx{width:6.2em;text-align:right;border:0;border-radius:5px;background:var(--field);padding:4px 8px;font-variant-numeric:tabular-nums}
+.big{font:700 24px/1.15 "Barlow Semi Condensed",sans-serif;margin:0 0 4px}.note{color:var(--soft);font-size:15px;margin:0 0 14px}
+footer{color:#fff;padding-block:20px 28px}footer p{margin:0 0 6px;max-width:70ch}
+#say{color:var(--redtx);font-weight:600;min-height:1.4em}
+@media(max-width:1000px){.tray{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:840px){.bal span{min-height:2.3em}}
+@media(max-width:760px){.tray{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}.clock{text-align:left;flex:1 1 100%;order:2}}
+@media(max-width:600px){.top{column-gap:8px}.top h1{flex-basis:100%}.top button{padding:0 10px}.top input{width:70px}.air{height:204px;column-gap:2px}.air .bal b{min-height:2.1em}.bal svg{height:116px}.bal b{font-size:15px}.air .bal span{display:none}#keys{height:150px}.in{padding-inline:6px}.in .row{padding-inline:6px}.tray{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.tray .bal svg{height:68px}.tray .bal b{font-size:14px}.tray .bal span{display:none}}
+@media(prefers-reduced-motion:reduce){.bal svg,.drawer,.pull svg{transition:none}}
+.tabs p{flex:1 1 280px}.tabs select{min-height:44px;border:0;border-radius:6px;padding:0 10px;background:var(--field);font-weight:600}
+.sky{padding-block:24px 8px;border-bottom:1px solid var(--line)}
+.maps{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px 32px;margin-top:14px}
+.maps figure{margin:0;position:relative}.maps figcaption{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;min-height:44px;font-weight:600}
+.maps figcaption select{min-height:44px;border:0;border-radius:6px;padding:0 10px;background:var(--field);font-weight:600}
+.key{font-weight:500;color:var(--soft);display:flex;gap:6px;align-items:center}.key i{width:18px;height:0;border-top:2px solid var(--fly)}.key i.dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--red)}
+.maps svg{display:block;width:100%;height:270px;overflow:visible}#prof{cursor:crosshair;touch-action:pan-y}
+.maps text{fill:var(--soft);font:500 13px Barlow,sans-serif}.maps text.strong{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+.grid{stroke:var(--line);stroke-width:1}.path{fill:none;stroke:var(--fly);stroke-width:2;stroke-linejoin:round}.dots{fill:none;stroke:var(--red);stroke-width:7;stroke-linecap:round}.cur{stroke:var(--ink);stroke-width:1.5}.spot{fill:var(--ink);stroke:var(--panel);stroke-width:2}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);border-radius:6px;padding:6px 10px;font-size:14px;line-height:1.35;white-space:nowrap;z-index:2}.tip b{display:block;font-size:16px}
+.time{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 14px;align-items:center;margin-block:12px 6px}.time input{width:100%;height:44px;accent-color:var(--red);margin:0}.time output{font-variant-numeric:tabular-nums;font-weight:600;min-width:9.5em;text-align:right}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 0 9px 18px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-weight:600;color:var(--soft)}th:first-child,td:first-child{padding-left:0;font-weight:600}th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td.good::before,td.lost::before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;background:var(--fly);border-radius:50%}td.lost::before{background:var(--red);border-radius:0}
+#raw{margin:0;height:300px;overflow:auto;background:var(--field);border-radius:6px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.station{padding-block:24px 20px}a{color:inherit}
+@media(max-width:760px){.maps{grid-template-columns:minmax(0,1fr)}.time{grid-template-columns:minmax(0,1fr) auto}.time input{grid-column:1/-1;grid-row:2}}</style></head><body>
+<header><div class="wrap">
+<div class="top"><h1>Sonde synth</h1><div class="clock"><b id="utc"></b> UTC<span id="sync">Checking the time…</span></div><label>Volume <input id="vol" type="range" min="0" max="1" step=".01"></label><button id="rec" hidden>Record WAV</button><button id="stop">Land all</button></div>
+<div class="air" id="air"></div>
+<section class="drawer" id="drawer" aria-label="Other sondes" inert><div><div class="in"><div class="row"><p id="dw-t" role="status"></p><button id="dw-x" hidden>Cancel</button></div><div class="tray" id="tray"></div></div></div></section>
+<div class="hang"><button class="pull" id="pull" aria-expanded="false" aria-controls="drawer" aria-label="Other sondes"><svg viewBox="0 0 30 18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l11 10L26 4"/></svg></button></div></div>
+<div class="scope"><canvas id="fall" role="img" aria-label="Scrolling spectrogram of the sound, 0 to 10 kilohertz"></canvas><i style="top:6px">10 kHz</i><i style="top:46%">5 kHz</i></div></header>
+<main><div class="wrap">
+<section class="play"><div class="row tabs" id="tabs"></div><div id="keys" aria-label="Piano keyboard"></div>
+<div class="row" style="margin-top:10px"><button id="od">Octave down</button><button id="ou">Octave up</button><button id="hold" aria-pressed="false">Hold notes</button><button id="midi" hidden>Connect MIDI</button><span class="note" style="margin:0">Computer keys A to ; play notes, Z and X shift octave.</span></div><div id="say" role="status"></div></section>
+<section class="pre"><h2 id="pre-h">Presets</h2><div class="row" id="pre"></div></section>
+<section class="sky"><h2>Flight</h2><p class="big" id="now"></p>
+<div class="row" id="trips"></div>
+<div class="maps"><figure><figcaption><label for="meas">Show</label><select id="meas"><option value="alt">Altitude</option><option value="temp">Temperature</option><option value="rh">Humidity</option><option value="vh">Wind speed</option></select><span class="key"><i></i>Simulated</span><span class="key"><i class="dot"></i>Decoded from the sound</span></figcaption><svg id="prof" role="img" aria-label="The chosen reading over the whole flight. Click or drag to move the balloons to that moment."></svg><div class="tip" id="tip1" hidden></div></figure>
+<figure><figcaption>Ground track</figcaption><svg id="trk" role="img" aria-label="Map of the flight path over the ground, north up"></svg><div class="tip" id="tip2" hidden></div></figure></div>
+<div class="time"><label for="ft">Time into flight</label><input type="range" id="ft" min="0" step="1" value="0"><output id="ft-o"></output></div>
+<div class="row"><button id="t0">Back to launch</button><button id="tb">Just before the top</button><button id="tl">Just before landing</button><label class="row" for="warp">Flight speed <select id="warp" style="min-height:44px;border:0;border-radius:6px;padding:0 10px;background:var(--field)"><option value="1">Real time</option><option value="10">10 times</option><option value="30">30 times</option><option value="60">60 times</option></select></label></div>
+<div class="cols" style="padding-bottom:16px"><section id="gb"></section><section id="gw"></section></div></section>
+<section class="station"><h2>Ground station</h2><p class="note" id="dec">Loading the decoders…</p>
+<div class="scroll"><table><thead><tr><th>Sonde</th><th>Decoder</th><th>Time sent, UTC</th><th>Altitude</th><th>Climb</th><th>Speed</th><th>Temperature</th><th>Humidity</th><th>Position</th><th>Packets</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" style="margin:12px 0 0">Each balloon has its own decoder listening to its signal, including your sound settings but not echo or reverb. The RS41, RS92 and both Meisei sondes send their calibration in pieces, so their temperature and humidity can take up to 50 seconds to appear. The MRZ-N1 can take 35 seconds to show anything.</p>
+<h2 style="margin-top:22px">Raw decoder output</h2><pre id="raw" tabindex="0" aria-label="Raw decoder output">Launch a balloon to start listening.</pre></section>
+<div class="cols" style="border-top:1px solid var(--line)"><section><h2 id="regh">Radio registers</h2><p class="big" id="calc"></p><p class="note" id="chip"></p><div id="regs"></div></section><section id="g0"></section><section id="g1"></section><section id="g2"></section></div>
+</div></main>
+<footer><div class="wrap"><p>Signals follow the radio settings and framing found in the RS41, DFM-17, iMet-4 and LMS6 firmware. Most of the others follow what the open source decoders expect. The RS80 and RS92-KL are analog: their tones follow <a href="https://www.sigidwiki.com/wiki/RS80">measurements of an RS80</a> and published descriptions. The flight data is simulated. The time is real: packets start on the UTC second, using Akamai’s public time service where the browser can reach it.</p><p>Decoders: <a href="https://github.com/rs1729/RS">rs1729/RS</a> by Zilog80, plus the WxR-301D one from <a href="https://github.com/projecthorus/radiosonde_auto_rx">radiosonde_auto_rx</a>, compiled to WebAssembly, with LMS6 temperature and humidity support added. They are free software under the GNU GPL version 3, without warranty. <a href="https://github.com/MrARM/mrarm.github.io/tree/main/sondesynth/source">Source code for this page</a>.</p><p>This makes sound only. Sondes share a protected weather band, so keep it off the air.</p></div></footer>
+<script id="core">/*CORE*/</script>
+<script id="run">/*RUNNER*/</script>
+<script id="wasm" type="application/json">/*WASM*/</script>
+<script id="proc" type="text/plain">
+registerProcessor('sonde', class extends AudioWorkletProcessor {
+  constructor() { super(); this.e = new SondeCore.Engine(sampleRate); this.port.onmessage = ({ data: m }) => { if (m.t === 'sync') m.utc += currentTime; this.e.msg(m); }; this.e.onTap = m => this.port.postMessage(m, m.taps.map(t => t.pcm.buffer)); }
+  process(_, o) { this.e.render(o[0][0]); for (let c = 1; c < o[0].length; c++) o[0][c].set(o[0][0]); return true; }
+});
+registerProcessor('tape', class extends AudioWorkletProcessor {
+  constructor() { super(); this.on = false; this.port.onmessage = m => this.on = m.data; }
+  process(i) { if (this.on && i[0][0]) this.port.postMessage([i[0][0].slice(), (i[0][1] || i[0][0]).slice()]); return true; }
+});
+</script>
+<script>
+{
+const { S, PATCH, QUIRKS, Voice, Engine, defaults, FLIGHT, makeFlight } = SondeCore, $ = id => document.getElementById(id), ids = Object.keys(S);
+const short = { imet4d: 'iMet-4 unused high-speed mode', mk2a: 'LMS6 1680' }, nm = id => short[id] || S[id].name;
+const FX = { echo: 0, time: .3, fb: .35, space: 0, vol: .6, arp: 'off', bpm: 112 };
+const SLOTS = ['rs41', 'dfm17', 'imet4', 'rs92', 'lms6', 'mk2a'], fits = a => Array.isArray(a) && a.length === 6 && new Set(a).size === 6 && a.every(id => S[id]);
+const fresh = () => ({ v: 2, slots: [...SLOTS], sel: 'rs41', oct: 0, fx: { ...FX }, fl: { ...FLIGHT }, trip: 0, warp: 1, meas: 'alt', p: Object.fromEntries(ids.map(id => [id, { ...PATCH, id, regs: defaults(id) }])) });
+const merge = d => { const f = fresh(); if (!d) return f; for (const id of ids) f.p[id] = { ...f.p[id], ...d.p?.[id], id, regs: { ...f.p[id].regs, ...d.p?.[id]?.regs } }; return { ...f, slots: fits(d.slots) ? [...d.slots] : f.slots, fl: { ...f.fl, ...d.fl }, trip: d.trip ?? 0, warp: +d.warp || 1, meas: d.meas || 'alt', sel: S[d.sel] ? d.sel : 'rs41', oct: d.oct | 0, fx: { ...FX, ...d.fx, ...(d.v !== 2 && d.fx?.space === .08 && { space: 0 }) } }; };   // version 1 had a little reverb by default: drop it from saved settings if untouched
+let st = fresh(); const undo = [], air = new Set(), down = new Map(); let ac, node, wet, dly, fbk, spc, mst, an, tape, reel = null, hold = false, saver = null;
+
+/* ---- controls */
+const hz = v => v >= 1000 ? (v / 1000).toFixed(v < 9950 ? 1 : 0) + ' kHz' : Math.round(v) + ' Hz', pc = v => Math.round(v * 100) + '%', se = v => v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(1) + ' s', x = v => v.toFixed(2) + '×';
+const G = [
+  ['Data and loop', [
+    ['source', 'What it sends', [['telemetry', 'Flight telemetry'], ['alternate', 'Preamble tone (1010…)'], ['pn9', 'Test noise (PN9)'], ['carrier', 'Bare carrier']]],
+    ['speed', 'Clock speed', .05, 8, x, 1], ['width', 'Deviation', 0, 5, x], ['edge', 'Soften bit edges', 0, 4, v => v.toFixed(1)],
+    ['gaps', 'Pause between frames, as flown'], ['loop', 'Loop a slice of the data'],
+    ['len', 'Slice length', 1, 256, (v) => Math.round(v) + (Math.round(v) === 1 ? ' bit' : ' bits'), 1], ['pos', 'Slice position', 0, 1, pc],
+    ['keys', 'Looped keys', [['tuned', 'Play in tune'], ['clock', 'Shift the clock only']]]]],
+  ['Receiver', [
+    ['rx', 'Listen on', [['fm', 'FM, as a scanner hears it'], ['ssb', 'Sideband, raw carrier whistle']]], ['bfo', 'Sideband pitch', 60, 6000, hz, 1],
+    ['snr', 'Signal strength', -6, 60, v => Math.round(v) + ' dB'], ['hiss', 'Static between bursts', 0, 1, pc], ['ifbw', 'Channel width', 1000, 20000, hz, 1], ['tone', 'Tone', 200, 18000, hz, 1],
+    ['spin', 'Swing under the balloon', 0, 1, pc], ['spinRate', 'Swing rate', .05, 9, v => v.toFixed(2) + ' Hz', 1], ['level', 'Level', 0, 1.5, pc]]],
+  ['Shape and space', [
+    ['attack', 'Attack', .001, 3, se, 1], ['release', 'Release', .01, 5, se, 1], ['glide', 'Glide', 0, 1.5, se], ['tail', 'Fade into static on release'],
+    ['fx.arp', 'Arpeggio', [['off', 'Off'], ['up', 'Up'], ['down', 'Down'], ['random', 'Random']]], ['fx.bpm', 'Tempo', 40, 240, v => Math.round(v) + ' bpm'],
+    ['fx.echo', 'Echo', 0, .9, pc], ['fx.time', 'Echo time', .03, 1.2, se, 1], ['fx.fb', 'Echo repeats', 0, .9, pc], ['fx.space', 'Reverb', 0, 1, pc]]]
+];
+const ms = v => v.toFixed(1) + ' m/s', km = v => (v / 1000).toFixed(1) + ' km', deg = v => Math.round(v) + '°', cel = v => v.toFixed(0).replace('-', '−') + ' °C', ll = (a, b) => v => Math.abs(v).toFixed(1) + '° ' + (v < 0 ? b : a);
+const F2 = [
+  ['b', 'Balloon', [
+    ['fl.lat', 'Launch latitude', -85, 85, ll('N', 'S')], ['fl.lon', 'Launch longitude', -180, 180, ll('E', 'W')],
+    ['fl.ascent', 'Climb rate', 1, 12, ms], ['fl.burst', 'Top of the flight', 500, 42000, km], ['fl.after', 'At the top', [['fall', 'Bursts and falls under a parachute'], ['float', 'Levels off and floats']]], ['fl.descent', 'Landing speed', 2, 20, ms]]],
+  ['w', 'Weather', [
+    ['fl.temp', 'Ground temperature', -45, 45, cel], ['fl.tropo', 'Tropopause height', 6000, 18000, km], ['fl.rh', 'Ground humidity', 5, 99, v => Math.round(v) + '%'], ['fl.cloud', 'Cloud height', 0, 13000, v => v < 100 ? 'clear sky' : km(v)],
+    ['fl.wind', 'Ground wind', 0, 25, ms], ['fl.jet', 'Jet stream', 0, 110, ms], ['fl.dir', 'Wind blows towards', 0, 359, deg], ['fl.rough', 'Turbulence', 0, 1, pc], ['fl.fade', 'Signal fades with distance']]]
+];
+const all = [...G, ...F2.map(g => g.slice(1))].flatMap(g => g[1]), eid = k => 'c-' + k.replace('.', '-');
+const get = k => k.startsWith('fl.') ? st.fl[k.slice(3)] : k.startsWith('fx.') ? st.fx[k.slice(3)] : st.p[st.sel][k];
+const put = (k, v) => { if (k.startsWith('fl.')) { st.fl[k.slice(3)] = /burst|tropo|cloud/.test(k) ? Math.round(v) : v; st.trip = -1; } else if (k.startsWith('fx.')) st.fx[k.slice(3)] = v; else st.p[st.sel][k] = v; };
+const to = (d, v) => d[5] ? Math.log(v / d[2]) / Math.log(d[3] / d[2]) : (v - d[2]) / (d[3] - d[2]), from = (d, t) => d[5] ? d[2] * (d[3] / d[2]) ** t : d[2] + (d[3] - d[2]) * t;
+const opts = a => a.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+[...G.map((g, i) => [i, ...g]), ...F2].forEach(([i, h, cs]) => $('g' + i).innerHTML = `<h2>${h}</h2>` + cs.map(d => { const id = eid(d[0]);
+  return Array.isArray(d[2]) ? `<div class="c"><label for="${id}">${d[1]}</label><select id="${id}">${opts(d[2])}</select></div>`
+    : d.length === 2 ? `<label class="k"><input type="checkbox" id="${id}">${d[1]}</label>`
+    : `<div class="c"><label for="${id}">${d[1]}</label><output id="${id}-o"></output><input type="range" id="${id}" min="0" max="1" step=".002"></div>`; }).join(''));
+$('g1').querySelector('h2').insertAdjacentHTML('afterend', '<div class="row" id="loss" role="group" aria-label="Signal condition" style="margin-bottom:12px"></div>');
+const LOSS = [                                 // signal conditions, tuned by running the decoders on them. Each only touches these four
+  ['Direct', {}], ['Light loss', { snr: 20, hiss: 1, spin: .3, spinRate: .15 }], ['Far downrange', { snr: 5, hiss: 1, spin: .75, spinRate: .15 }], ['Nearly lost', { snr: 2, hiss: 1, spin: .8, spinRate: .15 }]
+].map(([n, o]) => [n, { snr: PATCH.snr, hiss: PATCH.hiss, spin: PATCH.spin, spinRate: PATCH.spinRate, ...o }]);
+$('loss').innerHTML = LOSS.map((l, i) => `<button id="loss-${i}" aria-pressed="false">${l[0]}</button>`).join('');
+LOSS.forEach(([, o], i) => $('loss-' + i).onclick = () => { mark(); Object.assign(st.p[st.sel], o); push(); show(); });
+const mark = () => { undo.push(JSON.stringify(st)); if (undo.length > 60) undo.shift(); };
+const save = () => { try { localStorage.setItem('sonde-synth', JSON.stringify(st)); } catch {} };
+/* Two quick taps on a slider, without dragging, put it back to its default. The first tap has already moved it, so the second one's undo step is dropped.
+ * This waits for pointerup, as touch sends sliders no click, and then a moment more so the browser's own move comes first */
+const resets = (el, set, marked = true) => { let at = -1e9, x = 0, px = 0; el.title = 'Double-click to reset';
+  el.addEventListener('pointerdown', e => { px = e.clientX; });
+  el.addEventListener('pointerup', e => { if (Math.abs(e.clientX - px) > 8) { at = -1e9; return; } const two = e.timeStamp - at < 450 && Math.abs(e.clientX - x) < 24; at = two ? -1e9 : e.timeStamp; x = e.clientX; if (two) setTimeout(() => { if (marked) undo.pop(); set(); }, 30); }); };
+const plainly = k => k.startsWith('fl.') ? FLIGHT[k.slice(3)] : k.startsWith('fx.') ? FX[k.slice(3)] : PATCH[k];
+for (const d of all) { const el = $(eid(d[0])), sel = Array.isArray(d[2]);
+  el.addEventListener('pointerdown', mark); el.addEventListener('keydown', e => { if (!e.repeat && /Arrow|Home|End|Page| |Enter/.test(e.key)) mark(); });
+  el.addEventListener('input', () => { put(d[0], sel ? el.value : d.length === 2 ? el.checked : from(d, +el.value)); push(d[0]); show(); });
+  if (el.type === 'range') resets(el, () => { put(d[0], plainly(d[0])); push(d[0]); show(); }); }
+
+const HUM = [['pitch', 'Hum pitch', 30, 1500, hz, 1], ['depth', 'How far the pitch waves', 0, 300, v => '±' + Math.round(v) + ' Hz'], ['rate', 'Waves a second', .05, 12, v => v.toFixed(2), 1], ['level', 'Hum level', .005, 1, v => (v * 100).toFixed(1) + '%', 1]];   // for matching the hum by ear
+function regs() {
+  const s = S[st.sel];
+  $('regs').innerHTML = s.regs.map(r => { const id = 'r-' + r.id;
+    return r.opts ? `<div class="c"><label for="${id}">${r.n} <span class="note">${r.a}</span></label><span></span><select id="${id}">${opts(r.opts)}</select></div>`
+      : `<div class="c"><label for="${id}">${r.n} <span class="note">${r.a}</span></label><input class="hx" id="${id}-h" aria-label="${r.n}, ${r.dec ? 'decimal' : 'hex'}" spellcheck="false" autocomplete="off"><input type="range" id="${id}" min="0" max="1" step=".001"></div>`; }).join('');
+  $('regs').insertAdjacentHTML('beforeend', `<label class="k" style="margin-top:4px"><input type="checkbox" id="quirks">Transmitter quirks, approximate</label><p class="note" style="margin:0 0 0 32px">${QUIRKS[st.sel].about}</p>`);
+  $('quirks').onchange = e => { mark(); st.p[st.sel].quirks = e.target.checked; push('quirks'); regs(); show(); $('quirks').focus(); };
+  const hum = QUIRKS[st.sel].sway; if (hum && st.p[st.sel].quirks) for (const d of HUM) { const id = 'h-' + d[0], p = st.p[st.sel], set = v => { p.sway = { ...p.sway, [d[0]]: v }; push('sway'); show(); };
+    $('regs').insertAdjacentHTML('beforeend', `<div class="c" style="margin:6px 0 0 32px"><label for="${id}">${d[1]}</label><output id="${id}-o"></output><input type="range" id="${id}" min="0" max="1" step=".002"></div>`);
+    const el = $(id); el.addEventListener('pointerdown', mark); el.addEventListener('keydown', e => { if (!e.repeat && /Arrow|Home|End|Page/.test(e.key)) mark(); }); el.addEventListener('input', () => set(from(d, +el.value))); resets(el, () => set(hum[d[0]])); }
+  for (const r of s.regs) { const el = $('r-' + r.id), hx = $('r-' + r.id + '-h'), lo = Math.max(1, r.min || (r.max > 1000 ? r.v / 40 : 1)), hi = Math.min(r.max, r.max > 1000 ? r.v * 12 : r.max);
+    r.rng = [lo, hi]; const set = v => { st.p[st.sel].regs[r.id] = Math.max(r.min || 0, Math.min(r.max, Math.round(v))); push(r.id); show(); };
+    el.addEventListener('pointerdown', mark); el.addEventListener('input', () => set(r.opts ? +el.value : lo * (hi / lo) ** el.value));
+    if (!r.opts) resets(el, () => set(r.v));
+    hx?.addEventListener('change', () => { const v = r.dec ? parseInt(hx.value, 10) : parseInt(hx.value.replace(/^0x/i, ''), 16); if (!isNaN(v)) { mark(); set(v); } else show(); }); }
+}
+function show() {
+  const p = st.p[st.sel], s = S[st.sel], r = s.radio(p.regs);
+  for (const d of all) { const el = $(eid(d[0])), v = get(d[0]); if (Array.isArray(d[2])) el.value = v; else if (d.length === 2) el.checked = v; else { el.value = to(d, v); $(eid(d[0]) + '-o').textContent = d[4](d[0] === 'ifbw' && s.wide && p.rx === 'fm' ? v * s.wide.bw : v); } }
+  for (const q of s.regs) { const v = p.regs[q.id], el = $('r-' + q.id); if (q.opts) el.value = v; else { el.value = Math.log(Math.max(v, q.rng[0]) / q.rng[0]) / Math.log(q.rng[1] / q.rng[0]); if (document.activeElement !== $('r-' + q.id + '-h')) $('r-' + q.id + '-h').value = q.dec ? v : '0x' + v.toString(16).toUpperCase(); } }
+  const t = s.ticks && s.ticks(p.regs);
+  $('quirks').checked = p.quirks; for (const d of HUM) if ($('h-' + d[0])) { const v = { ...QUIRKS[st.sel].sway, ...p.sway }[d[0]]; $('h-' + d[0]).value = to(d, v); $('h-' + d[0] + '-o').textContent = d[4](v); } $('calc').textContent = s.say ? s.say(p.regs) : t ? `${(r.rate / t.bit).toFixed(0)} baud, tones at ${(r.rate / t.mark / 2).toFixed(0)} and ${(r.rate / t.space / 2).toFixed(0)} Hz` : `${r.rate.toFixed(0)} ${s.unit}s a second, ±${(r.dev / 1000).toFixed(2)} kHz`;
+  $('chip').textContent = `${s.maker} ${s.name}${s.chip ? `, ${s.chip} radio` : ''}. ${s.open ? 'Built from a published description, not firmware.' + (s.chip ? '' : ' The deviation is an estimate.') : 'Starts at the values in the firmware.'}${s.note ? ' ' + s.note : ''}`;
+  LOSS.forEach(([, o], i) => $('loss-' + i).setAttribute('aria-pressed', Object.keys(o).every(k => p[k] === o[k])));
+  presets(); $('vol').value = st.fx.vol; $('voice').value = st.sel; $('regh').textContent = s.open ? 'Radio settings' : 'Radio registers';
+  $('warp').value = st.warp; $('meas').value = st.meas; TRIPS.forEach((t, i) => $('trip-' + i).setAttribute('aria-pressed', st.trip === i));
+  save();
+}
+
+/* ---- the time */
+/* Browsers cannot speak NTP itself, so this does its sum over HTTPS: note when the question left and when the answer came back, and
+ * assume the server read its clock halfway between. The quickest of a few round trips has the least room for error. */
+const SERVERS = [['https://time.akamai.com/?ms', parseFloat], ['https://time.now/developer/api/timezone/Etc/UTC', t => Date.parse(JSON.parse(t).datetime) / 1000]];
+const steadyClock = () => (performance.timeOrigin + performance.now()) / 1000, wall = () => Date.now() / 1000 - steadyClock(), clk = { off: wall(), wall: wall(), at: -1e9, busy: false };
+const utcNow = () => steadyClock() + clk.off;
+async function setClock() {
+  if (clk.busy) return; clk.busy = true; let best = null;
+  for (const [url, read] of SERVERS) { try {
+    for (let i = 0; i < 6; i++) { const a = performance.now(), r = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4000) }), b = performance.now(), T = read(await r.text()); if (!r.ok || !(T > 1.7e9)) throw 0; if (!best || b - a < best.trip) best = { trip: b - a, off: T - (performance.timeOrigin + (a + b) / 2) / 1000 }; }
+  } catch {} if (best) break; }
+  clk.busy = false; clk.at = performance.now(); clk.wall = wall(); clk.off = best ? best.off : clk.synced ? clk.off : clk.wall; clk.synced ||= !!best;
+  const d = clk.wall - clk.off, s = Math.abs(d) < 60 ? Math.abs(d).toFixed(2) + ' s' : Math.round(Math.abs(d) / 60) + ' min';
+  if (best) $('sync').textContent = `Network time, within ${Math.max(1, Math.ceil(best.trip / 2))} ms. ` + (Math.abs(d) < .01 ? 'Your computer agrees.' : `Your computer is ${s} ${d > 0 ? 'fast' : 'slow'}.`);
+  else if (!clk.synced) $('sync').textContent = 'Using your computer’s clock. No time server could be reached.';
+  tell();
+}
+const lags = []; function tell() {             // tells the engine what UTC it will be when a given sample is heard
+  if (!node) return; const o = ac.getOutputTimestamp?.(), rough = performance.now() / 1000 - ac.currentTime + (ac.outputLatency || ac.baseLatency || 0); let d = o?.contextTime > 0 && o.performanceTime > 0 ? o.performanceTime / 1000 - o.contextTime : rough; if (Math.abs(d - rough) > .5) d = rough;
+  lags.push(d); if (lags.length > 15) lags.shift(); const mid = [...lags].sort((a, b) => a - b)[lags.length >> 1];
+  send({ t: 'sync', utc: performance.timeOrigin / 1000 + mid + clk.off + .006 + (node.port ? 0 : ac.currentTime + 2048 / ac.sampleRate) });   // the limiter holds everything back 6 ms
+}
+(function tickClock() { const t = utcNow() + .004; $('utc').textContent = new Date(t * 1000).toISOString().slice(11, 19); if (Math.abs(wall() - clk.wall) > .05 && performance.now() - clk.at > 5000 || performance.now() - clk.at > 6e5) setClock(); setTimeout(tickClock, 1000 * (1 - t % 1) + 1); })();
+addEventListener('visibilitychange', () => { if (!document.hidden && performance.now() - clk.at > 60000) setClock(); });
+SondeDecoder.now = utcNow;
+
+/* ---- sound */
+const send = m => node && (node.port ? node.port.postMessage(m) : node.eng.msg(m));
+const push = k => { if (k?.startsWith?.('fl.')) return newFlight(); if (k && k.startsWith?.('fx.')) return fx(); send({ t: 'patch', id: st.sel, patch: { ...st.p[st.sel] } }); };
+function fx() { if (!ac) return; const f = st.fx, t = ac.currentTime, s = (p, v) => p.setTargetAtTime(v, t, .03); s(wet.gain, f.echo); s(dly.delayTime, f.time); s(fbk.gain, f.fb); s(spc.gain, f.space * 1.6); s(mst.gain, f.vol ** 2 * 1.4); send({ t: 'arp', arp: { mode: f.arp, bpm: f.bpm } }); }
+let booting;
+const boot = () => booting ||= (async () => {
+  ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive', sampleRate: 48000 }); const resumed = ac.resume();
+  const url = URL.createObjectURL(new Blob([$('core').textContent, $('proc').textContent], { type: 'text/javascript' }));
+  try { await ac.audioWorklet.addModule(url); node = new AudioWorkletNode(ac, 'sonde', { numberOfInputs: 0, outputChannelCount: [2] }); node.port.onmessage = m => heard(m.data); tape = new AudioWorkletNode(ac, 'tape', { numberOfOutputs: 1 }); tape.port.onmessage = m => reel?.push(m.data); }
+  catch { // some browsers refuse worklets here: run the same engine on the page instead
+    const sp = ac.createScriptProcessor(1024, 0, 1), e = new Engine(ac.sampleRate); sp.eng = e; e.onTap = heard; sp.onaudioprocess = v => e.render(v.outputBuffer.getChannelData(0)); node = sp;
+    tape = ac.createScriptProcessor(4096, 2, 2); tape.onaudioprocess = v => { if (reel) reel.push([v.inputBuffer.getChannelData(0).slice(), v.inputBuffer.getChannelData(1).slice()]); }; }
+  const g = v => { const n = ac.createGain(); n.gain.value = v; return n; };
+  wet = g(0); fbk = g(0); spc = g(0); mst = g(0); dly = ac.createDelay(2); an = ac.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0; an.minDecibels = -84; an.maxDecibels = -22;
+  const cv = ac.createConvolver(), ir = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < d.length; i++) { l += (Math.random() * 2 - 1 - l) * .45; d[i] = l * (1 - i / d.length) ** 3.2; } } cv.buffer = ir;
+  const lim = ac.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 14; lim.attack.value = .002; lim.release.value = .14;
+  const half = ac.createGain(), clip = ac.createWaveShaper(); half.gain.value = .5; lim.connect(half); half.connect(clip);   // rounds off whatever slips past the limiter
+  clip.curve = Float32Array.from({ length: 4097 }, (_, i) => { const v = (i / 2048 - 1) * 2, a = Math.abs(v); return Math.sign(v) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); });
+  const bus = g(2.2); node.connect(bus); bus.connect(mst); bus.connect(dly); dly.connect(fbk); fbk.connect(dly); dly.connect(wet); wet.connect(mst); bus.connect(cv); wet.connect(cv); cv.connect(spc); spc.connect(mst); mst.connect(lim); clip.connect(an); clip.connect(ac.destination); clip.connect(tape); const mute = g(0); tape.connect(mute); mute.connect(ac.destination);
+  for (const id of ids) send({ t: 'patch', id, patch: { ...st.p[id] } }); send({ t: 'fly', cfg: { ...st.fl }, at: now, warp: st.warp }); fx(); await resumed; ac.onstatechange = () => { lags.length = 0; }; tell(); for (let i = 1; i < 12; i++) setTimeout(tell, i * 90); setInterval(tell, 1000); roll();
+})().catch(e => { say('Sound could not start: ' + e.message); throw e; });
+const say = t => { $('say').textContent = t; };
+
+/* ---- balloons */
+const box = { rs41: '<path d="M46 118h20v30H46z" fill="#fff"/><path d="M60 118h6v30h-6z" fill="#c8d6f7"/><path d="M50 118V99" stroke="#fff" stroke-width="3"/><path d="M50 128h8M50 133h5" stroke="#2458d6" stroke-width="2"/>',
+  dfm17: '<path d="M44 124h24v22H44z" fill="#fff"/><path d="M61 124h7v22h-7z" fill="#c8d6f7"/><path d="M68 128l12-12" stroke="#fff" stroke-width="3"/><path d="M47 130h11v7H47z" fill="#ff4b2b"/>',
+  imet4: '<rect x="45" y="118" width="22" height="30" rx="5" fill="#fff"/><path d="M60 118h2a5 5 0 0 1 5 5v20a5 5 0 0 1-5 5h-2z" fill="#c8d6f7"/><circle cx="52" cy="126" r="2.5" fill="#ff4b2b"/><path d="M56 148v14" stroke="#fff" stroke-width="2"/>',
+  imet4d: '<rect x="45" y="118" width="22" height="30" rx="5" fill="#0c1a45" stroke="#8facf0" stroke-width="2"/><path d="M60 118h2a5 5 0 0 1 5 5v20a5 5 0 0 1-5 5h-2z" fill="#08122f"/><circle cx="52" cy="126" r="2.5" fill="#ff4b2b"/><path d="M56 148v14" stroke="#8facf0" stroke-width="2"/>',
+  lms6: '<path d="M40 122h32v24H40z" fill="#fff"/><path d="M63 122h9v24h-9z" fill="#c8d6f7"/><path d="M40 130h23" stroke="#ff4b2b" stroke-width="3"/><path d="M56 146v18" stroke="#fff" stroke-width="2"/>',
+  mk2a: '<path d="M40 122h32v24H40z" fill="#fff"/><path d="M63 122h9v24h-9z" fill="#c8d6f7"/><path d="M40 130h23" stroke="#2458d6" stroke-width="3"/><path d="M50 146h12v7H50z" fill="#c8d6f7"/><path d="M56 153v5" stroke="#fff" stroke-width="3"/>' };
+const crate = (w, h, stripe, extra = '', body = '#fff') => { const x = 56 - w / 2; return `<path d="M${x} 118h${w}v${h}h${-w}z" fill="${body}"/><path d="M${x + w * .72} 118h${w * .28}v${h}h${-w * .28}z" fill="#0c1a45" opacity=".16"/>${stripe ? `<path d="M${x} ${118 + h * .3}h${w * .72}" stroke="${stripe}" stroke-width="5"/>` : ''}${extra}`; };
+const wire = '<path d="M56 146v18" stroke="#fff" stroke-width="3"/>', arm = '<path d="M68 122l16-14" stroke="#fff" stroke-width="4"/>';
+Object.assign(box, { rs92: crate(28, 32, '#2458d6', arm + '<path d="M56 150v14" stroke="#fff" stroke-width="3"/>'), rs92agp: crate(28, 32, '#ff4b2b', arm + '<path d="M56 150v14" stroke="#fff" stroke-width="3"/>'), rs92kl: crate(28, 32, '#2458d6', arm + '<path d="M56 150v16M42 122L30 104" stroke="#fff" stroke-width="3"/>'), rs80: crate(30, 36, '', '<path d="M46 126h12M46 132h8" stroke="#2458d6" stroke-width="3"/>' + arm), m10: crate(34, 34, '#ff4b2b', arm), m20: crate(24, 24, '#ff4b2b', arm), ims100: crate(22, 30, '#2458d6', wire), rs11g: crate(30, 30, '', wire + arm),
+  mrz: crate(36, 28, '#c42a0d', wire), mts01: crate(24, 36, '#ff4b2b'), imet54: '<rect x="42" y="118" width="28" height="30" rx="9" fill="#fff"/><circle cx="51" cy="128" r="4" fill="#ff4b2b"/>' + wire, cf06: crate(30, 26, '#c42a0d', arm + wire), ht03g: crate(26, 30, '#2458d6', arm + wire),
+  wxr301: crate(38, 24, '#ff4b2b', arm), c34: crate(26, 40, '#c42a0d'), c50: crate(20, 40, '#c42a0d', arm), imet1ab: crate(34, 32, '', '<circle cx="49" cy="130" r="4" fill="#ff4b2b"/>' + wire) });
+const art = (id, i) => `<svg viewBox="0 0 112 166" aria-hidden="true"><defs><radialGradient id="g${i}" cx=".34" cy=".28" r=".8"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9cdfb"/></radialGradient></defs><path d="M56 62v56" stroke="#dfe8ff" stroke-width="1.5"/><path d="M56 0c21 0 32 15 32 31 0 17-15 26-28 33h-8C39 57 24 48 24 31 24 15 35 0 56 0z" fill="url(#g${i})"/><path d="M76 8c14 14 13 38-16 56 13-7 28-16 28-33 0-9-4-18-12-23z" fill="#8facf0" opacity=".55"/><path d="M46 88q10-14 20 0z" fill="#ff4b2b"/><path d="M56 78q10 1 10 10h-6z" fill="#c42a0d"/>${box[id]}<g class="wave" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M34 126q-7 9 0 18M24 120q-12 15 0 30M78 126q7 9 0 18M88 120q12 15 0 30"/></g></svg>`;
+let open = false, chosen = null;               // is the drawer down, and which sonde from it is waiting for a place
+function hang() {                              // the six slots, and everything else in the drawer
+  $('air').innerHTML = st.slots.map((id, i) => `<button class="bal" id="bal-${id}" aria-pressed="${air.has(id)}" aria-label="Launch ${nm(id)}: ${S[id].blurb}">${art(id, i)}<b>${nm(id)}</b><span id="lab-${id}">${S[id].blurb}</span></button>`).join('');
+  const rest = ids.filter(id => !st.slots.includes(id));
+  $('tray').innerHTML = rest.map(id => `<button class="bal" id="pick-${id}" aria-pressed="false">${art(id, id)}<b>${nm(id)}</b><span>${S[id].blurb}</span></button>`).join('');
+  $('voice').innerHTML = [['Your six', st.slots], ['In the drawer', rest]].map(([t, a]) => `<optgroup label="${t}">${a.map(id => `<option value="${id}">${nm(id)}</option>`).join('')}</optgroup>`).join(''); $('voice').value = st.sel;
+  st.slots.forEach((id, i) => { $('bal-' + id).onclick = () => { if (chosen) return swap(i, chosen); select(id); fly(id, !air.has(id)); }; });
+  for (const id of rest) $('pick-' + id).onclick = () => choose(chosen === id ? null : id); choose(null);
+}
+function choose(id) {                          // the six turn grey until one is given up or this is cancelled
+  chosen = id; $('air').classList.toggle('choose', !!id); $('dw-x').hidden = !id; $('dw-t').textContent = id ? `Tap a balloon to swap for ${nm(id)}` : 'Tap a sonde to bring it up';
+  for (const b of $('tray').children) b.setAttribute('aria-pressed', b.id === 'pick-' + id);
+  for (const s of st.slots) $('bal-' + s).setAttribute('aria-label', id ? `Swap ${nm(s)} for ${nm(id)}` : `Launch ${nm(s)}: ${S[s].blurb}`);
+  if (id && $('air').getBoundingClientRect().top < 0) $('air').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+function drawer(on) { if (!on) { if ($('drawer').contains(document.activeElement)) $('pull').focus(); if (chosen) choose(null); } open = on; $('drawer').classList.toggle('open', on); $('drawer').inert = !on; $('pull').setAttribute('aria-expanded', on); }
+function swap(i, id) {                         // the new one takes off if the old one was up
+  mark(); const old = st.slots[i], up = air.has(old); if (up) fly(old, false); forget(old); st.slots[i] = id; hang(); select(id); $('bal-' + id).focus(); if (up) fly(id, true);
+}
+$('dw-x').onclick = () => { const id = chosen; choose(null); $('pick-' + id)?.focus(); };
+{                                              // the half circle: click it, or drag it down and up
+  const d = $('drawer'), h = $('pull'); let y0 = null, full = 1, at = 0, moved = false;
+  h.onpointerdown = e => { if (e.button) return; y0 = e.clientY; moved = false; full = d.firstElementChild.scrollHeight || 1; h.setPointerCapture(e.pointerId); };
+  h.onpointermove = e => { if (y0 == null) return; const dy = e.clientY - y0; if (!moved && Math.abs(dy) < 6) return; moved = true; at = Math.max(0, Math.min(1, +open + dy / full)); d.classList.add('drag'); d.style.gridTemplateRows = at + 'fr'; };
+  const drop = ok => { if (y0 == null) return; y0 = null; if (!moved) return; d.offsetHeight; d.classList.remove('drag'); if (ok) drawer(open ? (1 - at) * full < 60 : at * full > 60); d.style.gridTemplateRows = ''; };
+  h.onpointerup = () => drop(true); h.onpointercancel = () => drop(false);
+  h.onclick = e => { if (moved && e.detail) { moved = false; return; } moved = false; drawer(!open); };
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && open) chosen ? $('dw-x').click() : drawer(false); });
+$('tabs').innerHTML = `<label for="voice">Keys play</label><select id="voice"></select><p>Tap a balloon to let it transmit on its own.</p>`;
+const select = id => { st.sel = id; regs(); show(); };
+async function fly(id, on) { if (on && !air.size && now >= path.end - 1) { now = 0; jump(0); } on ? air.add(id) : air.delete(id); $('bal-' + id)?.setAttribute('aria-pressed', on); station(id, on); if (on) await boot(); send({ t: 'air', id, on: air.has(id) }); }
+$('voice').onchange = () => select($('voice').value);
+
+/* ---- keys */
+const PC = 'awsedftgyhujkolp;', sharp = n => [1, 3, 6, 8, 10].includes(n % 12); let lo = 48, hi = 76;
+function keys() {
+  const w = $('keys').clientWidth; hi = lo + (w < 560 ? 12 : 28); const wh = []; for (let n = lo; n <= hi; n++) if (!sharp(n)) wh.push(n);
+  const u = 100 / wh.length; $('keys').innerHTML = Array.from({ length: hi - lo + 1 }, (_, i) => { const n = lo + i, k = PC[n + st.oct * 0 - 60 + (w < 560 ? 12 : 0)] || '', a = wh.filter(q => q < n).length, on = down.has(n + 12 * st.oct) ? ' on' : '';
+    return sharp(n) ? `<div class="b${on}" data-n="${n}" style="left:${a * u - u * .3}%;width:${u * .6}%">${w > 700 ? k.toUpperCase() : ''}</div>` : `<div class="w${on}" data-n="${n}" style="left:${a * u}%;width:${u}%">${n % 12 ? w > 700 ? k.toUpperCase() : '' : 'C' + (n / 12 - 1 + st.oct)}</div>`; }).join('');
+}
+const lit = (n, on) => $('keys').querySelector(`[data-n="${n - 12 * st.oct}"]`)?.classList.toggle('on', on);
+async function on(n) { if (down.has(n)) { if (hold) off(n, true); return; } down.set(n, 1); lit(n, true); await boot(); if (down.has(n)) send({ t: 'on', id: st.sel, note: n }); }
+function off(n, force) { if (!down.has(n) || hold && !force) return; down.delete(n); lit(n, false); send({ t: 'off', note: n }); }
+const ptr = new Map(), at = e => { const d = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#keys [data-n]'); return d ? +d.dataset.n + 12 * st.oct : null; };
+$('keys').onpointerdown = e => { e.preventDefault(); const n = at(e); if (n != null) { ptr.set(e.pointerId, n); on(n); } };
+addEventListener('pointermove', e => { if (!ptr.has(e.pointerId)) return; const n = at(e), o = ptr.get(e.pointerId); if (n !== o) { if (o != null) off(o); ptr.set(e.pointerId, n); if (n != null) on(n); } });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (ptr.has(e.pointerId)) { const n = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (n != null) off(n); } });
+const kd = {}; addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey) { if (e.key === 'z' && !e.target.matches?.('.hx')) { e.preventDefault(); back(); } return; }
+  if (e.repeat || e.altKey || e.target.matches?.('.hx,select')) return; const k = e.key.toLowerCase();
+  if (k === 'z' || k === 'x') return shift(k === 'x' ? 1 : -1); const i = PC.indexOf(k); if (i >= 0 && k.length === 1) { kd[e.code] = 60 - (innerWidth < 560 ? 12 : 0) + i + 12 * st.oct; on(kd[e.code]); } });
+addEventListener('keyup', e => { if (kd[e.code] != null) { off(kd[e.code]); delete kd[e.code]; } });
+const quiet = () => { for (const n of [...down.keys()]) off(n, true); };
+addEventListener('blur', () => { if (!hold) quiet(); });
+const shift = d => { if (!hold) quiet(); st.oct = Math.max(-3, Math.min(3, st.oct + d)); keys(); save(); };
+$('od').onclick = () => shift(-1); $('ou').onclick = () => shift(1);
+$('hold').onclick = () => { hold = !hold; $('hold').setAttribute('aria-pressed', hold); if (!hold) quiet(); };
+$('stop').onclick = () => { for (const id of [...air]) fly(id, false); quiet(); send({ t: 'panic' }); };
+$('vol').oninput = () => { st.fx.vol = +$('vol').value; fx(); save(); }; resets($('vol'), () => { st.fx.vol = FX.vol; fx(); show(); }, false);
+
+/* ---- presets */
+/* Each model's own presets: [name, patch, effects]. T: a slice played in tune. X: the slice bends a carrier whose pitch follows the keys, which is FM synthesis. Q: a slice stepped slowly, as a sequence. */
+const T = { loop: true, keys: 'tuned' }, X = { ...T, rx: 'ssb', ifbw: 20000, snr: 50 }, Q = { loop: true, keys: 'clock', snr: 50 };
+const P = {
+  rs41: [
+    ['Frame lead', { level: 1.50, ...T, len: 16, pos: .22, edge: .5, release: .3 }, { echo: .25, space: .25 }],
+    ['Squelch stabs', { level: 1.06, gaps: false, tail: true, release: .4, snr: 26, hiss: 1, tone: 6500 }, { echo: .3, time: .2 }],
+    ['Carrier flute', { level: 1.50, rx: 'ssb', bfo: 261.63, snr: 34, attack: .08, release: .7, glide: .12, spin: .015, spinRate: 5, regs: { mm2: 0x40 } }, { space: .6 }],
+    ['Morse from orbit', { level: 1.22, ...Q, rx: 'ssb', bfo: 523.25, len: 24, pos: .31, ifbw: 3000, snr: 36, release: .15, speed: .1, regs: { txdr: 290, mm2: 0x61 } }, { echo: .45, time: .33, fb: .5, space: .4 }]],
+  dfm17: [
+    ['Manchester bass', { level: .67, ...T, len: 4, pos: .4, speed: .5, tone: 1800, release: .2, width: 1.4 }, { space: .05 }],
+    ['Graw organ', { level: 1.50, ...T, len: 8, pos: .62, edge: .5, width: 1.3, tone: 5200, attack: .02, release: .25, spin: .12, spinRate: 6.2 }, { space: .45 }],
+    ['Gated siren', { level: 1.42, ...Q, rx: 'ssb', bfo: 392.44, len: 16, pos: .27, speed: .1, snr: 44, release: .3, regs: { rvr: 20479, mt: 0x69 } }, { echo: .5, time: .24, fb: .55, space: .3 }],
+    ['Brass balloon', { level: 1.07, ...X, bfo: 261.63, len: 2, pos: .4, width: .22, edge: .5, tone: 4800, attack: .06, release: .25, glide: .05 }, { space: .35 }]],
+  imet4: [
+    ['Sideband birds', { level: .66, rx: 'ssb', speed: .12, width: .35, bfo: 1500, snr: 50, ifbw: 6000, attack: .05, release: .8 }, { echo: .45, time: .42, space: .5 }],
+    ['Slow telegraph', { level: .94, speed: .25, tone: 2500, release: .4 }, { echo: .35, time: .5, space: .4 }],
+    ['Fifths machine', { level: .73, ...Q, len: 16, pos: .18, speed: .05946, width: 1.2, tone: 4200, release: .3, regs: { bit: 196, mark: 3, space: 2 } }, { echo: .4, time: .375, space: .3 }],
+    ['Two-tone sync', { level: .47, ...T, len: 2, pos: .32, width: 1.1, tone: 8500, attack: .003, release: .18, regs: { bit: 24, mark: 6, space: 4 } }, { echo: .2, time: .16, space: .15 }]],
+  imet4d: [
+    ['Biphase arp', { level: .55, ...T, len: 6, pos: .13, release: .09, tone: 7000 }, { arp: 'up', bpm: 116, echo: .4, time: .26, space: .3 }],
+    ['Secret glass', { level: .51, ...X, bfo: 1831.4, len: 2, pos: .44, width: .16, edge: 1, attack: .002, release: 1.8, tone: 12000 }, { echo: .25, time: .37, space: .75 }],
+    ['Locked door', { level: 1.11, ...T, len: 10, pos: .62, speed: .25, tone: 1100, edge: .3, width: 1.4, attack: .004, release: .3 }, { space: .12 }],
+    ['Ghost channel', { level: 1.10, speed: .09, rx: 'ssb', bfo: 420, width: .06, snr: 15, ifbw: 2500, spin: .25, spinRate: .23, attack: .8, release: 2.2, tone: 3200 }, { echo: .4, time: .7, fb: .6, space: .85 }]],
+  lms6: [
+    ['Coded choir', { level: 1.50, ...T, len: 48, pos: .5, edge: 1.6, attack: .5, release: 1.8, tone: 5000 }, { space: .9, echo: .2 }],
+    ['Dying battery', { level: 1.36, speed: .16, snr: 9, spin: .65, spinRate: .5, tone: 5500, release: 1 }, { space: .3 }],
+    ['Viterbi growl', { level: .72, ...T, len: 14, pos: .8, speed: .5, width: 1.9, tone: 2600, attack: .004, release: .16, glide: .09 }, { space: .08 }],
+    ['Parity rain', { level: .58, ...X, bfo: 2093, len: 8, pos: .82, width: .5, attack: .001, release: .35, tone: 9000 }, { arp: 'random', bpm: 150, echo: .5, time: .3, fb: .5, space: .6 }]],
+  mk2a: [
+    ['Wideband reese', { level: .84, ...T, len: 20, pos: .28, speed: .25, width: 1.3, tone: 900, attack: .01, release: .25, spin: .1, spinRate: .4 }, { space: .1 }],
+    ['Serial saw', { level: .75, ...T, len: 10, pos: .1, width: 1.2, tone: 14000, release: .25 }, { echo: .3, time: .28, space: .3 }],
+    ['Drone engine', { level: 1.50, speed: .05, width: 1.1, tone: 700, attack: 1.2, release: 2.5, spin: .3, spinRate: .12 }, { space: .7 }],
+    ['1680 stutter', { level: 1.46, ...Q, len: 40, pos: .6, speed: .4, width: 1, tone: 5200, release: .08, attack: .002, regs: { oc: 1995 } }, { echo: .4, time: .19, fb: .45, space: .15 }]],
+  rs92: [
+    ['Almanac strings', { level: 1.50, ...T, len: 22, pos: .7, edge: .7, width: 1.7, tone: 4300, attack: .35, release: .9, spin: .05, spinRate: 5.4 }, { space: .65 }],
+    ['Pseudorange pluck', { level: .56, ...T, len: 5, pos: .76, width: 1.8, tone: 6800, attack: .001, release: .12 }, { arp: 'up', bpm: 132, echo: .45, time: .34, fb: .45, space: .25 }],
+    ['Old scratchy', { level: .86, gaps: false, speed: .3, width: 1.6, tone: 2400, snr: 17, attack: .03, release: .5, spin: .35, spinRate: 1.1 }, { space: .25 }],
+    ['Twelve satellites', { level: .63, ...X, bfo: 784.89, len: 12, pos: .7, width: .8, edge: .4, attack: .004, release: 1.3, tone: 10000 }, { echo: .3, time: .5, space: .6 }]],
+  rs92agp: [
+    ['Half-second hero', { level: .56, ...T, len: 14, pos: .3, width: 1.8, tone: 8500, attack: .003, release: .28, glide: .05 }, { echo: .35, time: .3, space: .3 }],
+    ['Two hertz heart', { level: 1.50, ...Q, len: 240, pos: .12, speed: .1, width: 1.8, tone: 2600, release: .15 }, { echo: .3, time: .5, space: .35 }],
+    ['Scrambled eggs', { level: .95, ...X, bfo: 523.25, len: 10, pos: .6, width: .5, edge: .4, attack: .001, release: .6, tone: 7500 }, { arp: 'up', bpm: 126, echo: .3, time: .24, space: .35 }],
+    ['Airbase night', { level: 1.50, ...T, len: 26, pos: .75, speed: .5, edge: 1, width: 1.9, tone: 2400, attack: .6, release: 2, spin: .12, spinRate: .3 }, { space: .8 }]],
+  rs80: [
+    ['Six sensor song', { level: 1.50, width: .8, tone: 6000, attack: .005, release: .4, speed: .0672, regs: { clk: 24000, slot: 12 } }, { echo: .45, time: .36, fb: .45, space: .45 }],
+    ['Barocap choir', { level: 1.50, width: .7, edge: .4, tone: 4200, attack: .6, release: 2.2, speed: .0672, spin: .05, spinRate: .25, regs: { clk: 24000, slot: 90 } }, { space: .85, echo: .25, time: .7 }],
+    ['Humicap bubbles', { level: 1.29, width: .8, tone: 7000, attack: .002, release: .2, speed: .1344, regs: { clk: 24000, slot: 8 } }, { echo: .4, time: .21, fb: .5, space: .3 }],
+    ['1981', { level: .80, width: 1, tone: 5000, snr: 22, quirks: true, attack: .003, release: .3, speed: .25, regs: { slot: 60 } }, { echo: .2, time: .45, space: .3 }]],
+  rs92kl: [
+    ['Lighthouse chain', { level: 1.18, width: .9, tone: 8000, attack: .002, release: .5, speed: .1344, regs: { clk: 24000, slot: 30 } }, { echo: .5, time: .45, fb: .5, space: .6 }],
+    ['Loran ticks', { level: .69, ...Q, len: 15, pos: .02, width: 1.2, tone: 11000, release: .08, speed: .5, regs: { slot: 40 } }, { echo: .35, time: .15, fb: .4, space: .2 }],
+    ['Eight ball', { level: 1.50, width: .9, tone: 2600, attack: .003, release: .15, speed: .05, regs: { clk: 16128, slot: 5, loran: 0 } }, { echo: .2, time: .25, space: .15 }],
+    ['Last chain on air', { level: 1.36, width: .8, snr: 7, hiss: 1, tone: 3800, spin: .5, spinRate: .2, attack: .8, release: 2, speed: .1344, regs: { clk: 24000, slot: 120 } }, { echo: .4, time: .8, fb: .55, space: .8 }]],
+  m10: [
+    ['Zip gun', { level: 1.13, speed: 3, width: .9, hiss: 0, tone: 5000, release: .05, ifbw: 20000 }, { echo: .25, time: .125, space: .1 }],
+    ['French touch', { level: .70, ...T, len: 3, pos: .46, width: .8, tone: 3400, edge: .2, attack: .002, release: .14 }, { arp: 'down', bpm: 124, echo: .3, time: .242, space: .25 }],
+    ['Trappes bells', { level: .60, ...X, bfo: 915.7, len: 1, pos: .2, width: .13, edge: .6, attack: .001, release: 2.6, tone: 11000 }, { space: .7, echo: .15, time: .4 }],
+    ['Phase flip bass', { level: .50, ...T, len: 9, pos: .88, speed: .5, width: .85, tone: 1400, glide: .12, release: .2 }, { space: .06 }]],
+  m20: [
+    ['Tiny zipper', { level: .74, ...Q, len: 60, pos: .14, speed: .12, width: .7, tone: 8000, release: .06, attack: .002 }, { echo: .35, time: .11, fb: .4, space: .2 }],
+    ['Checksum clav', { level: .40, ...T, len: 7, pos: .68, width: .75, tone: 9500, attack: .001, release: .08 }, { echo: .12, time: .09, space: .12 }],
+    ['Bubble radio', { level: .79, rx: 'ssb', bfo: 700, speed: .05, width: .1, snr: 48, tone: 5000, attack: .02, release: .5, regs: { baud: 480 } }, { echo: .5, time: .27, fb: .5, space: .45 }],
+    ['Soft landing', { level: 1.17, ...T, len: 13, speed: .5, pos: .4, edge: .6, width: .8, tone: 1300, attack: .7, release: 2.4 }, { space: .85, echo: .2, time: .6 }]],
+  ims100: [
+    ['Purr pad', { level: 1.50, ...T, len: 24, pos: .3, edge: 1.4, attack: .3, release: 1.4, tone: 3500 }, { space: .5 }],
+    ['Cat on the keys', { level: 1.44, speed: .05, width: 1.4, tone: 1500, spin: .45, spinRate: 2.6, snr: 40, attack: .1, release: .6 }, { space: .2 }],
+    ['Koto packet', { level: .80, ...X, bfo: 523.25, len: 3, pos: .62, width: .24, edge: .7, attack: .001, release: .55, tone: 7600 }, { echo: .28, time: .31, space: .4 }],
+    ['Tokyo arcade', { level: .76, ...T, len: 2, pos: .5, width: 1.3, tone: 12000, attack: .001, release: .06 }, { arp: 'random', bpm: 168, echo: .3, time: .18, space: .08 }]],
+  rs11g: [
+    ['Eleven gongs', { level: .95, ...X, bfo: 370, len: 5, pos: .32, width: .45, edge: .8, attack: .003, release: 3.4, tone: 6000 }, { space: .9 }],
+    ['Resting engine', { level: 1.04, gaps: true, speed: .14, width: 1.5, tone: 1900, hiss: .1, attack: .01, release: .2 }, { echo: .4, time: .45, space: .3 }],
+    ['Biphase reed', { level: 1.10, ...T, len: 11, pos: .78, width: 1.4, edge: .6, tone: 5600, attack: .05, release: .2, spin: .1, spinRate: 5 }, { space: .3 }],
+    ['Snow shrine', { level: .58, ...X, bfo: 1046.5, len: 1, pos: .08, width: .05, attack: .25, release: 2.8, tone: 7000, spin: .02, spinRate: .3 }, { echo: .45, time: .8, fb: .5, space: .8 }]],
+  mrz: [
+    ['Six echoes', { level: 1.43, ...Q, len: 48, pos: .4, speed: .06, width: 1.8, tone: 4600, release: .1, snr: 45 }, { echo: .6, time: .4, fb: .7, space: .2 }],
+    ['Red square', { level: 1.05, ...T, len: 2, pos: .24, speed: .5, width: 1.8, tone: 6200, attack: .003, release: .15, glide: .07 }, { echo: .2, time: .22, space: .15 }],
+    ['Theremin at dusk', { level: .82, rx: 'ssb', source: 'carrier', bfo: 523.25, snr: 38, attack: .15, release: .6, glide: .45, spin: .02, spinRate: 6 }, { echo: .2, time: .35, space: .7 }],
+    ['Iron accordion', { level: 1.20, ...T, len: 15, pos: .92, width: 1.9, edge: .5, tone: 4000, attack: .08, release: .22, spin: .18, spinRate: 7.4 }, { space: .25 }]],
+  mts01: [
+    ['Comma keys', { level: 1.18, ...T, len: 8, pos: .98, width: 5, tone: 5000, edge: .2, attack: .002, release: .4 }, { echo: .22, time: .3, space: .4 }],
+    ['Typewriter', { level: 1.50, ...Q, len: 32, pos: .3, speed: .3, width: 5, tone: 9000, release: .04, attack: .001, regs: { baud: 300 } }, { echo: .3, time: .15, fb: .3, space: .3 }],
+    ['ASCII lullaby', { level: .82, ...X, bfo: 523.25, len: 8, pos: .98, width: .3, edge: 1.8, attack: .01, release: 1.6, tone: 4200 }, { echo: .35, time: .55, space: .6 }],
+    ['Deep text', { level: 1.50, ...T, len: 16, pos: .58, speed: .5, width: 5, tone: 1400, edge: .8, release: .5, attack: .02 }, { space: .2 }]],
+  imet54: [
+    ['Half-second pump', { level: 1.21, speed: 2, width: 2, hiss: 0, tone: 3000, release: .1 }, { echo: .3, time: .125, space: .2 }],
+    ['Interleaver', { level: .67, ...T, len: 40, pos: .62, width: 2.2, edge: .4, tone: 7800, attack: .01, release: .3 }, { arp: 'up', bpm: 96, echo: .35, time: .47, space: .35 }],
+    ['Hamming harp', { level: .64, ...X, bfo: 784.89, len: 4, pos: .22, width: .32, edge: .9, attack: .001, release: 1.1, tone: 9000 }, { arp: 'up', bpm: 140, echo: .3, time: .32, space: .65 }],
+    ['Low orbit', { level: 1.17, ...T, len: 10, pos: .9, speed: .5, width: 2.2, tone: 1800, attack: .4, release: 1.5, spin: .3, spinRate: .7 }, { space: .5 }]],
+  cf06: [
+    ['Clicktrack', { level: .78, speed: 4, width: 2, hiss: 0, tone: 6000, release: .03, attack: .001 }, { echo: .4, time: .1875, fb: .4, space: .15 }],
+    ['Paper lantern', { level: 1.46, ...T, len: 9, pos: .14, edge: 1, width: 2.1, tone: 2800, attack: .12, release: 1 }, { echo: .25, time: .44, space: .6 }],
+    ['Reed-Solomon reed', { level: .56, ...T, len: 12, pos: .48, width: 2, tone: 7200, attack: .03, release: .15, glide: .06, spin: .08, spinRate: 5.8 }, { space: .28 }],
+    ['Dragon kite', { level: .64, ...X, bfo: 261.63, len: 6, pos: .3, width: .45, tone: 5500, attack: .02, release: .5, glide: .2, spin: .01, spinRate: 4 }, { echo: .4, time: .36, space: .4 }]],
+  ht03g: [
+    ['Cloud temple', { level: .71, ...X, bfo: 654.1, len: 4, pos: .18, width: .4, edge: 1.4, attack: .005, release: 3, tone: 5200 }, { space: .95, echo: .2, time: .9 }],
+    ['Firecrackers', { level: .37, speed: 3, gaps: true, width: 3, hiss: .6, snr: 12, tone: 11000, release: .3, tail: true }, { echo: .45, time: .21, fb: .5, space: .5 }],
+    ['Radian funk', { level: 1.02, ...T, len: 6, pos: .7, speed: .5, width: 2.2, tone: 2100, attack: .001, release: .07 }, { echo: .15, time: .12, space: .06 }],
+    ['Long wind', { level: 1.44, source: 'pn9', speed: .5, snr: -2, tone: 1700, ifbw: 4000, attack: 1.5, release: 3, spin: .7, spinRate: .15 }, { space: .8 }]],
+  wxr301: [
+    ['Double punch', { level: 1.50, speed: 3, width: 1.2, hiss: 0, tone: 900, release: .06, attack: .001 }, { echo: .2, time: .166, space: .15 }],
+    ['Stadium lead', { level: .39, ...T, len: 18, pos: .28, width: 1.2, tone: 11000, attack: .004, release: .35, glide: .04 }, { echo: .45, time: .375, fb: .45, space: .5 }],
+    ['Wide load', { level: 1.50, ...T, len: 4, pos: .26, speed: .5, width: 1.25, tone: 1600, edge: .3, attack: .003, release: .22 }, { space: .1 }],
+    ['Random weather', { level: .91, ...Q, source: 'pn9', rx: 'ssb', bfo: 523.25, len: 16, pos: .5, speed: .05, width: .004, tone: 3800, release: .1, regs: { baud: 240 } }, { echo: .55, time: .28, fb: .6, space: .4 }]],
+  c34: [
+    ['Alpine two-step', { level: .77, ...Q, len: 12, pos: .42, speed: .1, width: 1.2, tone: 5000, release: .25, regs: { clk: 20930, bit: 255, mark: 4, space: 3 } }, { echo: .35, time: .366, space: .45 }],
+    ['Cuckoo', { level: .97, ...Q, rx: 'fm', len: 5, pos: .2, speed: .1, width: 1.1, tone: 2600, attack: .03, release: .5, regs: { clk: 26163, bit: 255, mark: 5, space: 4 } }, { space: .7, echo: .2, time: .5 }],
+    ['Yodel lead', { level: .49, ...T, len: 2, pos: .6, width: 1.3, tone: 6400, attack: .01, release: .25, glide: .15, regs: { bit: 20, mark: 10, space: 5 } }, { echo: .3, time: .33, space: .45 }],
+    ['Swiss clockwork', { level: .51, speed: .1, gaps: false, width: 1.2, tone: 9000, attack: .001, release: .05, regs: { clk: 41860, bit: 200, mark: 4, space: 2 } }, { echo: .3, time: .1, fb: .3, space: .35 }]],
+  c50: [
+    ['Whistle and trill', { level: .56, speed: .4, rx: 'fm', tone: 6000, release: .4 }, { echo: .3, time: .45 }],
+    ['Octave runner', { level: 1.03, ...Q, len: 16, pos: .37, speed: .1, width: 1.2, tone: 3000, attack: .002, release: .12, regs: { clk: 20930, bit: 230, mark: 8, space: 4 } }, { echo: .25, time: .33, space: .15 }],
+    ['Fletcher vox', { level: .49, ...T, len: 2, pos: .5, width: 1.3, tone: 4500, attack: .09, release: .35, glide: .1, spin: .06, spinRate: 5.2, regs: { bit: 24, mark: 12, space: 4 } }, { space: .5 }],
+    ['Dial-up dream', { level: .95, ...X, bfo: 392.44, len: 6, pos: .28, width: .3, attack: .6, release: 2.2, tone: 6500 }, { echo: .35, time: .62, space: .85 }]],
+  imet1ab: [
+    ['Modem harp', { level: .52, ...T, len: 3, pos: .4, release: .5, attack: .002, tone: 9000 }, { echo: .35, time: .22, space: .3 }],
+    ['Octave gargle', { level: .49, speed: .218, width: 1.1, tone: 3200, attack: .01, release: .25 }, { echo: .2, time: .3, space: .25 }],
+    ['Handshake', { level: .69, ...Q, rx: 'ssb', bfo: 900, len: 90, pos: .66, speed: .05, width: .16, tone: 7000, release: .2 }, { echo: .4, time: .17, fb: .5, space: .35 }],
+    ['Warble bass', { level: .65, ...T, len: 8, pos: .3, speed: .5, width: 1, tone: 1300, attack: .004, release: .18, spin: .15, spinRate: 3 }, { space: .1 }]]
+};
+const load = (id, o, f) => { mark(); id ||= st.sel; st.p[id] = { ...PATCH, id, ...o, regs: { ...defaults(id), ...o.regs } }; st.fx = { ...FX, vol: st.fx.vol, ...f }; st.sel = id; regs(); push(); fx(); show(); say(''); };
+let listed; function presets() {                // only the selected sonde's
+  const id = st.sel; if (listed === id) return; listed = id; $('pre-h').textContent = `${nm(id)} presets`;
+  $('pre').innerHTML = ['As flown', ...P[id].map(p => p[0])].map((n, i) => `<button id="pre-${i}">${n}</button>`).join('') + '<button id="dice">Surprise me</button><button id="undo">Undo</button>';
+  $('pre-0').onclick = () => { load(id, {}); say(`${nm(id)} is back to how it flies.`); }; $('dice').onclick = dice; $('undo').onclick = back;
+  P[id].forEach((p, i) => $('pre-' + (i + 1)).onclick = () => { load(id, p[1], p[2]); say(`${p[0]} is ready. Play some keys.`); });
+}
+const back = () => { if (!undo.length) return say('Nothing to undo.'); st = merge(JSON.parse(undo.pop())); for (const id of [...air]) if (!st.slots.includes(id)) fly(id, false); for (const id of ids) if (!st.slots.includes(id)) forget(id); hang(); newFlight(); regs(); keys(); for (const id of ids) send({ t: 'patch', id, patch: { ...st.p[id] } }); send({ t: 'fly', warp: st.warp }); fx(); show(); say(''); };
+function dice() { const r = Math.random, a = (l, h) => l * (h / l) ** r(), id = st.sel, loop = r() < .7;
+  load(id, { loop, keys: 'tuned', len: Math.round(a(2, 90)), pos: r(), speed: loop ? 1 : a(.1, 2.5), width: a(.3, 3), edge: r() < .5 ? 0 : r() * 2.5, rx: r() < .25 ? 'ssb' : 'fm', bfo: a(200, 2500), snr: 14 + r() * 40, tone: a(1500, 14000), attack: a(.002, .5), release: a(.06, 2), glide: r() < .3 ? r() * .3 : 0, spin: r() < .3 ? r() * .4 : 0, spinRate: a(.2, 7), tail: r() < .2 }, { echo: r() * .5, time: a(.08, .7), fb: r() * .6, space: r() * .7 }); say(`Something new on the ${nm(id)} voice.`); }
+
+/* ---- waterfall */
+const cv = $('fall'), cx = cv.getContext('2d'); let W, H;
+const pal = Array.from({ length: 256 }, (_, i) => { const t = i / 255, c = [[11, 42, 134], [36, 88, 214], [150, 184, 255], [255, 255, 255], [255, 120, 84], [255, 75, 43]], q = Math.min(4.999, t * 5), j = q | 0, f = q - j; return c[j].map((v, k) => Math.round(v + (c[j + 1][k] - v) * f)); });
+const col = (img, px, get) => { for (let y = 0; y < H; y++) { const c = pal[get(1 - y / H)], o = (y * img.width + px) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } };
+function preview() { // draw two sondes through the same modulator, so the sky is not empty before the first tap
+  const fs = 24000, N = 512, hop = fs * 5 / W, buf = new Float32Array(fs * 5 + N), img = cx.createImageData(W, H), cs = [...Array(N)].map((_, i) => Math.cos(i / N * 2 * Math.PI)), sn = cs.map((_, i) => Math.sin(i / N * 2 * Math.PI));
+  for (const [id, g] of [['rs41', .5], ['imet4', .55]]) { const v = new Voice(fs, { id, level: g, hiss: .12, tone: 11000 }, null); for (let i = 0; i < buf.length; i += 128) v.render(buf.subarray(i, i + 128), Math.min(128, buf.length - i)); }
+  for (let px = 0; px < W; px++) { const re = new Float64Array(N), im = new Float64Array(N), a = px * hop | 0; for (let i = 0, j = 0; i < N; i++) { re[j] = buf[a + i] * (.5 - .5 * cs[i]); let b = N >> 1; while (j & b) { j ^= b; b >>= 1; } j |= b; }
+    for (let L = 2; L <= N; L *= 2) for (let i = 0; i < N; i += L) for (let k = 0; k < L / 2; k++) { const t = k * N / L, p = i + k, q = p + L / 2, r = re[q] * cs[t] + im[q] * sn[t], m = im[q] * cs[t] - re[q] * sn[t]; re[q] = re[p] - r; im[q] = im[p] - m; re[p] += r; im[p] += m; }
+    col(img, px, f => { const k = f * 1e4 / fs * N | 0, d = 20 * Math.log10(Math.hypot(re[k], im[k]) / N * 4 + 1e-7); return Math.max(0, Math.min(255, (d + 66) / 62 * 255)) | 0; }); }
+  cx.putImageData(img, 0, 0);
+}
+let rolling = false; function roll() {
+  if (rolling) return; rolling = true; const bins = new Uint8Array(an.frequencyBinCount); let last = 0, owe = 0;
+  const f = t => { requestAnimationFrame(f); owe = Math.min(8, owe + (t - (last || t)) * W / 6000); last = t; const n = owe | 0; if (!n) return; owe -= n; an.getByteFrequencyData(bins);
+    const k = 1e4 / (ac.sampleRate / 2) * bins.length; cx.drawImage(cv, -n, 0); const img = cx.createImageData(n, H); for (let i = 0; i < n; i++) col(img, i, y => bins[y * k | 0]); cx.putImageData(img, W - n, 0); };
+  requestAnimationFrame(f);
+}
+let lastW = 0; const size = () => { const w = cv.clientWidth; if (w && w !== lastW) { lastW = w; W = cv.width = Math.min(1400, w); H = cv.height = cv.clientHeight; preview(); keys(); } };
+
+/* ---- flight */
+const TRIPS = [
+  ['Typical day', {}], ['Winter jet stream', { lat: 36.06, lon: 140.13, alt: 31, temp: 3, tropo: 10500, rh: 45, cloud: 0, wind: 5, jet: 95, dir: 95, veer: 10, rough: .6 }],
+  ['Tropics', { lat: 1.34, lon: 103.89, alt: 21, temp: 30, tropo: 16800, rh: 88, cloud: 12000, wind: 2, jet: 18, dir: 260, veer: -60, burst: 33000, rough: .4 }],
+  ['Arctic winter', { lat: 78.92, lon: 11.93, alt: 16, temp: -19, tropo: 8200, rh: 70, cloud: 1200, wind: 8, jet: 32, dir: 140, veer: 50, burst: 27000 }],
+  ['Early burst', { burst: 4200, descent: 7, rough: .8 }], ['Stuck floater', { burst: 16000, after: 'float', jet: 55, ascent: 4 }]
+];
+$('trips').innerHTML = TRIPS.map((t, i) => `<button id="trip-${i}" aria-pressed="false">${t[0]}</button>`).join('');
+let now = 0, path = makeFlight(), stale = true;
+const clock = s => `${s / 3600 | 0}:${String(s / 60 % 60 | 0).padStart(2, '0')}:${String(s % 60 | 0).padStart(2, '0')}`, neg = s => String(s).replace('-', '−'), num = (v, d = 0) => neg(v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const MEAS = { alt: ['m', v => v >= 1000 || v === 0 ? num(v / 1000) + ' km' : num(v) + ' m'], temp: ['°C', v => num(v) + ' °C'], rh: ['%', v => num(v) + '%'], vh: ['m/s', v => num(v) + ' m/s'] };
+const words = (F, k) => k === 'alt' ? num(F.alt) + ' m' : k === 'temp' ? num(F.temp, 1) + ' °C' : k === 'rh' ? num(F.rh) + '%' : num(F.vh, 1) + ' m/s';
+let sendCfg = 0; function newFlight() {         // a changed flight clears what was decoded from the old one
+  path = makeFlight(st.fl); now = Math.min(now, path.end); for (const id of ids) rec[id].pts = []; stale = true;
+  sendCfg ||= requestAnimationFrame(() => { sendCfg = 0; send({ t: 'fly', cfg: { ...st.fl } }); });
+}
+function jump(t) { now = Math.max(0, Math.min(path.end, t)); send({ t: 'fly', at: now }); stale = true; }
+TRIPS.forEach((t, i) => $('trip-' + i).onclick = () => { mark(); st.fl = { ...FLIGHT, fade: st.fl.fade, ...t[1] }; st.trip = i; now = 0; newFlight(); jump(0); show(); });
+$('t0').onclick = () => { for (const id of ids) rec[id].pts = []; jump(0); }; $('tb').onclick = () => jump(path.burst - 12); $('tl').onclick = () => jump(path.end - 40);
+$('ft').oninput = () => jump(+$('ft').value); $('warp').onchange = () => { st.warp = +$('warp').value; send({ t: 'fly', warp: st.warp }); save(); }; $('meas').onchange = () => { st.meas = $('meas').value; stale = true; save(); };
+const nice = (a, b, n) => { const raw = (b - a) / n || 1, e = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].find(k => k * e >= raw) * e, o = []; for (let v = Math.ceil(a / s) * s; v <= b + s * 1e-6; v += s) o.push(Math.round(v / s) * s); return o; };
+let PX, TX; const svg = (id, h) => { $(id).innerHTML = h; };
+const got = () => ids.flatMap(id => rec[id].pts);
+function draw() {                              // the fixed part: axes and the simulated flight
+  const k = st.meas, w = $('prof').clientWidth, h = 270, L = 58, B = 26, n = 300, pts = Array.from({ length: n + 1 }, (_, i) => path(path.end * i / n)); if (!w) return;
+  let lo = Math.min(...pts.map(p => p[k])), hi = Math.max(...pts.map(p => p[k])); if (k !== 'temp') lo = 0; if (k === 'rh') hi = 100; hi += (hi - lo) * .06; if (k === 'temp') lo -= (hi - lo) * .06; if (k === 'rh') hi = 100;
+  const X = t => L + t / path.end * (w - L - 10), Y = v => 8 + (hi - v) / (hi - lo) * (h - B - 8); PX = { X, Y, w, L, inv: x => Math.max(0, Math.min(path.end, (x - L) / (w - L - 10) * path.end)) };
+  const hrs = [600, 1200, 1800, 3600, 7200].find(s => path.end / s <= (w < 480 ? 4 : 7)), tk = []; for (let t = 0; t <= path.end; t += hrs) tk.push(t);
+  svg('prof', nice(lo, hi, 5).map(v => `<path class="grid" d="M${L} ${Y(v)}H${w - 10}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${MEAS[k][1](v)}</text>`).join('') + tk.map(t => `<text x="${X(t)}" y="${h - 6}" text-anchor="middle">${clock(t).slice(0, -3)}</text>`).join('')
+    + `<path class="path" d="M${pts.map(p => X(p.s).toFixed(1) + ' ' + Y(p[k]).toFixed(1)).join('L')}"/><path class="dots" id="d1"/><path class="cur" id="cur"/><circle class="spot" id="s1" r="6"/>`);
+  // ground track: kilometres east and north of the launch, one scale both ways
+  const c = Math.cos(st.fl.lat * Math.PI / 180), E = p => { let d = p.lon - st.fl.lon; if (d > 180) d -= 360; else if (d < -180) d += 360; return d * 111.32 * c; }, N = p => (p.lat - st.fl.lat) * 111.32, W2 = $('trk').clientWidth, pd = 34;
+  const ex = pts.map(E), ny = pts.map(N), x0 = Math.min(...ex), x1 = Math.max(...ex), y0 = Math.min(...ny), y1 = Math.max(...ny), q = Math.min((W2 - pd * 2) / Math.max(1, x1 - x0), (h - pd * 2 - 14) / Math.max(1, y1 - y0));
+  const tx = p => W2 / 2 + (E(p) - (x0 + x1) / 2) * q, ty = p => (h - 14) / 2 - (N(p) - (y0 + y1) / 2) * q, bar = nice(0, W2 * .4 / q, 2).at(-1) || 1; TX = { tx, ty, pts };
+  const lab = (p, s, up) => { const x = tx(p), e = x > W2 - 70 ? 'end' : x < 70 ? 'start' : 'middle'; return `<circle class="spot" cx="${x}" cy="${ty(p)}" r="4"/><text class="strong" x="${x}" y="${ty(p) + (up ? -11 : 21)}" text-anchor="${e}">${s}</text>`; };
+  const a = path(0), b = path(path.burst), z = path(path.end), far = (p, o) => Math.hypot(tx(p) - tx(o), ty(p) - ty(o)) > 46;
+  svg('trk', `<path class="path" d="M${pts.map(p => tx(p).toFixed(1) + ' ' + ty(p).toFixed(1)).join('L')}"/><path class="dots" id="d2"/>` + lab(a, 'Launch', ty(a) < ty(z)) + (path.down ? lab(z, 'Landing', ty(z) <= ty(a)) : '') + (path.burst && far(b, a) && far(b, z) ? lab(b, st.fl.after === 'float' ? 'Levels off' : 'Burst', true) : '')
+    + `<circle class="spot" id="s2" r="6"/><path class="cur" d="M8 ${h - 6}h${bar * q}m0-4v8m${-bar * q}-8v8"/><text x="${bar * q + 16}" y="${h - 2}">${num(bar)} km</text>`);
+  $('ft').max = path.end; stale = false; tickView();
+}
+function tickView() {                          // the moving part
+  if (!PX || document.hidden) return; const F = path(now), k = st.meas, X = PX.X(now), all = got(), dot = (x, y) => `M${x.toFixed(1)} ${y.toFixed(1)}h0`, thin = Math.ceil(all.length / 900), some = all.filter((_, i) => i % thin === 0);
+  $('cur').setAttribute('d', `M${X} 8V${270 - 26}`); $('s1').setAttribute('cx', X); $('s1').setAttribute('cy', PX.Y(F[k])); $('s2').setAttribute('cx', TX.tx(F)); $('s2').setAttribute('cy', TX.ty(F));
+  $('d1').setAttribute('d', some.filter(p => p[k] != null).map(p => dot(PX.X(p.s), PX.Y(p[k]))).join('')); $('d2').setAttribute('d', some.filter(p => !p.far).map(p => dot(TX.tx(p), TX.ty(p))).join(''));
+  $('ft').value = now; $('ft-o').textContent = `${clock(now)} of ${clock(path.end)}`;
+  $('now').textContent = now === 0 ? 'On the ground, ready to launch' : F.phase === 'landed' ? `Landed ${num(Math.hypot((F.lat - st.fl.lat) * 111.32, (((F.lon - st.fl.lon + 540) % 360) - 180) * 111.32 * Math.cos(F.lat * Math.PI / 180)))} km away` : `${{ rising: 'Rising through', falling: 'Falling through', floating: 'Floating at' }[F.phase]} ${num(F.alt)} m, ${num(F.temp, 1)} °C outside`;
+  table();
+}
+const tip = (id, F, x, y, w) => { const t = $(id), k = st.meas; t.hidden = false; t.textContent = ''; const b = document.createElement('b'); b.textContent = id === 'tip1' ? words(F, k) : num(F.alt) + ' m'; t.append(b, `${clock(F.s)} into flight`, document.createElement('br'), id === 'tip1' && k !== 'alt' ? num(F.alt) + ' m up' : num(F.vh, 1) + ' m/s wind'); t.style.left = Math.max(0, Math.min(w - t.offsetWidth, x + 14)) + 'px'; t.style.top = Math.max(0, y) + 'px'; };
+let drag = false; const px = e => e.clientX - $('prof').getBoundingClientRect().left;
+$('prof').onpointerdown = e => { drag = true; $('prof').setPointerCapture(e.pointerId); jump(PX.inv(px(e))); tickView(); };
+$('prof').onpointermove = e => { const t = PX.inv(px(e)), F = path(t); if (drag) { jump(t); tickView(); } tip('tip1', F, PX.X(t), 56, PX.w); };
+for (const t of ['onpointerup', 'onpointercancel', 'onlostpointercapture']) $('prof')[t] = () => drag = false; $('prof').onpointerleave = () => $('tip1').hidden = true;
+$('trk').onpointermove = e => { const b = $('trk').getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, d = p => Math.hypot(TX.tx(p) - x, TX.ty(p) - y), F = TX.pts.reduce((a, p) => d(p) < d(a) ? p : a); d(F) < 40 ? tip('tip2', F, TX.tx(F), TX.ty(F) - 20 + 44, b.width) : $('tip2').hidden = true; }; $('trk').onpointerleave = () => $('tip2').hidden = true;
+
+/* ---- ground station */
+const log = new Map(), forget = id => Object.assign(rec[id], { last: null, pts: [], n: 0 });   // log: which flight second went out on which second of the day
+const rec = Object.fromEntries(ids.map(id => [id, { on: false, n: 0, pts: [], q: [], d: null, last: null, at: 0, t: 0 }])), raw = [], NODEC = ids.filter(id => !SondeDecoder.ids.includes(id)); let mods = null, rawNew = false;
+const loading = (async () => { const src = JSON.parse($('wasm').textContent), done = {};   // each decoder is unpacked when its balloon first goes up
+  const get = id => done[id = SondeDecoder.program(id)] ||= (async () => { const gz = Uint8Array.from(atob(src[id]), c => c.charCodeAt(0)); return WebAssembly.compile(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); })();
+  await get('rs41'); mods = get; $('dec').textContent = `${SondeDecoder.ids.length} decoders are ready: one for every balloon except the iMet-4 unused high-speed mode, RS80, RS92-AGP and RS92-KL.`; })().catch(e => { mods = null; for (const id of ids) rec[id].d = 'none'; $('dec').textContent = 'The decoders could not start in this browser (' + e.message + '). The sound still works.'; say('The live decoders could not start in this browser. The sound still works.'); });
+function station(id, on) { const r = rec[id]; if (on) Object.assign(r, { on, n: 0, q: [], d: null, last: null, at: 0, t: 0 }); else Object.assign(r, { on, d: null, q: [] }); if ($('lab-' + id)) $('lab-' + id).textContent = S[id].blurb; table(); }
+function line(id, r, text) {
+  if (text[0] !== '{') { raw.push(nm(id) + '  ' + text); if (raw.length > 80) raw.shift(); rawNew = true; }
+  const g = SondeDecoder.parse(id, text); if (!g || g.lat == null) return;
+  const [h, m, s] = g.datetime.replace(/^.*T/, '').replace('Z', '').split(':').map(Number), sod = h * 3600 + m * 60 + s - (g.ref_datetime === 'GPS' && id !== 'imet4' ? 18 : 0);   // some send GPS time, 18 s ahead of UTC
+  const day = ((Math.round(sod) % 86400) + 86400) % 86400;
+  r.last = { s: log.get(day), clock: [day / 3600, day / 60 % 60, day % 60].map(x => String(x | 0).padStart(2, '0')).join(':'), alt: g.alt, lat: g.lat, lon: g.lon, temp: g.temp, rh: g.humidity, vh: g.vel_h, vv: g.vel_v, far: Math.abs(g.lat - st.fl.lat) > 25 }; r.n++; r.at = r.t;
+  if (r.last.s <= path.end + 1) { r.pts.push(r.last); if (r.pts.length > 1500) r.pts.splice(0, 300); }
+}
+async function begin1(id, r) { const mine = r.d = 'starting'; try { const d = await SondeDecoder.start(await mods(id), id, ac.sampleRate, t => { if (r.d === d) line(id, r, t); }); if (r.d === mine && r.on) { r.d = d; for (const p of r.q) d.push(p); r.q = []; } } catch (e) { r.d = 'none'; $('dec').textContent = 'A decoder could not start: ' + e.message; } }
+function heard(m) {                            // each balloon's own signal, about 23 times a second
+  if (!drag) now = m.t; for (const [U, s] of m.log) log.set(U % 86400, s);
+  for (const { id, pcm } of m.taps) { const r = rec[id]; if (!r.on) continue; r.t += pcm.length / ac.sampleRate;
+    if (r.d && r.d.push) r.d.push(pcm); else if (!NODEC.includes(id) && r.d !== 'none') { r.q.push(pcm); if (r.q.length > 200) r.q.shift(); if (!r.d && mods) begin1(id, r); } }
+}
+$('rows').innerHTML = '<tr id="row-none"><td colspan="10">No balloons are up yet.</td></tr>' + ids.map(id => `<tr id="row-${id}" hidden><td>${nm(id)}</td>${'<td></td>'.repeat(9)}</tr>`).join('');
+function table() { let up = false;
+  for (const id of ids) { const r = rec[id], g = r.last, slow = id === 'mrz' ? 40 : 12, live = r.on && g && r.t - r.at < 4, c = $('row-' + id).cells, seen = r.on || g, u = (v, d, s) => v == null ? '–' : num(v, d) + s;
+    const t = [NODEC.includes(id) ? 'No decoder' : !r.on ? 'Off' : live ? 'Reading' : g ? 'Signal lost' : r.t > slow ? 'Cannot read it' : 'Listening', g ? g.clock : '–', g ? u(g.alt, 0, ' m') : '–', g ? u(g.vv, 1, ' m/s') : '–', g ? u(g.vh, 1, ' m/s') : '–', g ? u(g.temp, 1, ' °C') : '–', g ? u(g.rh, 0, '%') : '–', g ? `${g.lat.toFixed(4)}, ${g.lon.toFixed(4)}`.replaceAll('-', '−') : '–', num(r.n)];
+    if ($('row-' + id).hidden === !!seen) $('row-' + id).hidden = !seen; up ||= !!seen;
+    t.forEach((s, i) => { if (c[i + 1].textContent !== s) c[i + 1].textContent = s; }); c[1].className = !r.on ? '' : live ? 'good' : g || r.t > slow && !NODEC.includes(id) ? 'lost' : '';
+    if (r.on) { const lab = $('lab-' + id), s = live ? num(g.alt) + '\u00a0m' + (g.temp != null ? `, ${num(g.temp)}\u00a0°C` : '') : g ? 'Signal lost' : S[id].blurb; if (lab && lab.textContent !== s) lab.textContent = s; } }
+  $('row-none').hidden = up;
+  if (rawNew) { const el = $('raw'), end = el.scrollHeight - el.scrollTop - el.clientHeight < 40; el.textContent = raw.join('\n'); if (end) el.scrollTop = el.scrollHeight; rawNew = false; }
+}
+setInterval(() => stale ? draw() : air.size && tickView(), 250);
+
+/* ---- record and midi */
+const wav = r => { const n = r.reduce((a, b) => a + b[0].length, 0), d = new DataView(new ArrayBuffer(44 + n * 4)), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))), u = (o, v) => d.setUint32(o, v, true), h = (o, v) => d.setUint16(o, v, true);
+  w(0, 'RIFF'); u(4, 36 + n * 4); w(8, 'WAVEfmt '); u(16, 16); h(20, 1); h(22, 2); u(24, ac.sampleRate); u(28, ac.sampleRate * 4); h(32, 4); h(34, 16); w(36, 'data'); u(40, n * 4); let o = 44; for (const [a, b] of r) for (let i = 0; i < a.length; i++) { for (const c of [a, b]) { d.setInt16(o, Math.max(-1, Math.min(1, c[i])) * 32767, true); o += 2; } } return new Blob([d.buffer], { type: 'audio/wav' }); };
+$('rec').onclick = async () => { const b = $('rec'); await boot();
+  if (!reel) { reel = []; tape.port?.postMessage(true); b.textContent = 'Stop and save'; b.classList.add('hot'); return; }
+  const r = reel; reel = null; tape.port?.postMessage(false); b.textContent = 'Record WAV'; b.classList.remove('hot'); if (!r.length) return say('Nothing was recorded.');
+  try { await saver({ filename: 'sonde-synth.wav', data: wav(r) }); say('Recording saved.'); } catch (e) { say('The recording was not saved.'); } };
+if (location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  saver = async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); }; $('rec').hidden = false;
+  if (navigator.requestMIDIAccess) { $('midi').hidden = false; $('midi').onclick = async () => { try { const m = await navigator.requestMIDIAccess(), hook = () => m.inputs.forEach(i => i.onmidimessage = e => { const [s, n, v] = e.data; if ((s & 240) === 144 && v) on(n); else if ((s & 240) === 128 || (s & 240) === 144) off(n); }); hook(); m.onstatechange = hook; say(m.inputs.size ? 'MIDI keyboard connected.' : 'No MIDI keyboard found yet. Plug one in and it will work.'); } catch { say('MIDI access was refused.'); } }; }
+} else window.claude?.use?.('downloads').then(d => { if (d) { saver = o => d.save(o); $('rec').hidden = false; } }).catch(() => {});
+
+/* ---- start */
+const begin = d => { let l = null; try { l = JSON.parse(localStorage.getItem('sonde-synth')); } catch {} st = merge(d?.p ? d : l); path = makeFlight(st.fl); hang(); regs(); show(); setClock(); const ro = new ResizeObserver(size); ro.observe(cv); size(); const rp = new ResizeObserver(draw); rp.observe($('prof')); draw(); };
+window.claude?.hot?.snapshot?.(() => st); if (window.claude?.hot?.ready) window.claude.hot.ready(begin); else begin(window.claude?.hot?.data);
+}
+</script></body></html>
